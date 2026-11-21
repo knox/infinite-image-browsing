@@ -398,6 +398,17 @@ class Image:
                 conn.commit()
 
     @classmethod
+    def remove_missing_under(cls, conn: Connection, folder_path: str) -> None:
+        """Remove the rows (with tags and embeddings) of the files below a folder that no longer exist."""
+        low, high = tree_bounds(folder_path)
+        with closing(conn.cursor()) as cur:
+            cur.execute("SELECT id, path FROM image WHERE path >= ? AND path < ?", (low, high))
+            ids = [i for i, p in cur.fetchall() if is_gone(p)]
+        # SQLite limits the number of variables in a statement
+        for i in range(0, len(ids), 500):
+            cls.safe_batch_remove(conn, ids[i : i + 500])
+
+    @classmethod
     def find_by_substring(
         cls, conn: Connection, substring: str, limit: int = 500, cursor="", regexp="", path_only=False,
         folder_paths: List[str] = [], media_type: str = None, and_tags: List[int] = None
